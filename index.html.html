@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Workflow Diagrammer</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap');
+
+  :root{
+    --bp-bg: #16324F;
+    --bp-bg-deep: #102741;
+    --bp-panel: #123356;
+    --bp-grid: #24507A;
+    --bp-grid-major: #2E5D8C;
+    --ink: #F2F6FC;
+    --ink-dim: #B9CBE0;
+    --amber: #F5B942;
+    --danger: #E8917A;
+    --font-ui: 'IBM Plex Sans', system-ui, sans-serif;
+    --font-mono: 'IBM Plex Mono', 'Courier New', monospace;
+  }
+  *{box-sizing:border-box;}
+  html,body{ margin:0; height:100%; background:var(--bp-bg-deep); color:var(--ink); font-family:var(--font-ui); overflow:hidden; }
+  .app{ display:flex; flex-direction:column; height:100vh; }
+
+  .topbar{ display:flex; align-items:center; gap:18px; padding:14px 20px; background:var(--bp-bg-deep); border-bottom:1px solid var(--bp-grid-major); flex-shrink:0; }
+  .brand{ display:flex; align-items:center; gap:10px; }
+  .brand-mark{ width:22px; height:22px; border:2px solid var(--amber); border-radius:3px; position:relative; flex-shrink:0; }
+  .brand-mark::before{ content:''; position:absolute; inset:4px; border:1px solid var(--amber); opacity:.6; }
+  .brand-name{ font-weight:700; letter-spacing:.02em; font-size:15px; }
+  .brand-sub{ font-family:var(--font-mono); font-size:11px; color:var(--ink-dim); letter-spacing:.08em; text-transform:uppercase; }
+
+  .mode-toggle{ display:flex; gap:2px; background:var(--bp-panel); border:1px solid var(--bp-grid-major); border-radius:8px; padding:3px; margin-left:auto; }
+  .mode-toggle button{ font-family:var(--font-mono); font-size:12px; letter-spacing:.04em; text-transform:uppercase; padding:7px 14px; border:none; border-radius:6px; background:transparent; color:var(--ink-dim); cursor:pointer; transition:.15s; }
+  .mode-toggle button.active{ background:var(--amber); color:#1A2A3D; font-weight:600; }
+  .mode-toggle button:not(.active):hover{ color:var(--ink); }
+
+  .workbench{ display:flex; flex:1; min-height:0; }
+  .rail{ width:400px; flex-shrink:0; background:var(--bp-panel); border-right:1px solid var(--bp-grid-major); display:flex; flex-direction:column; padding:16px; gap:14px; overflow-y:auto; }
+
+  .section-head{ display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
+  .section-head span{ font-family:var(--font-mono); font-size:11px; text-transform:uppercase; letter-spacing:.1em; color:var(--amber); }
+
+  .btn-mini{ font-family:var(--font-ui); font-size:11.5px; font-weight:600; cursor:pointer; border-radius:5px; padding:5px 9px; border:1px solid var(--bp-grid-major); background:var(--bp-bg-deep); color:var(--ink); }
+  .btn-mini:hover{ border-color:var(--amber); }
+
+  .row{ display:flex; align-items:center; gap:6px; margin-bottom:6px; background:var(--bp-bg-deep); border:1px solid var(--bp-grid-major); border-radius:6px; padding:6px; }
+  .row select, .row input[type="text"]{
+    background:var(--bp-panel); color:var(--ink); border:1px solid var(--bp-grid-major); border-radius:4px;
+    padding:6px 7px; font-family:var(--font-ui); font-size:12.5px; min-width:0;
+  }
+  .row select:focus, .row input:focus{ outline:none; border-color:var(--amber); }
+  .row .step-type{ flex:0 0 92px; }
+  .row .step-label{ flex:1; }
+  .row .conn-from, .row .conn-to{ flex:1; min-width:0; }
+  .row .conn-arrow{ color:var(--ink-dim); font-size:14px; flex-shrink:0; }
+  .row .conn-label{ flex:1; min-width:0; }
+  .row-remove{ flex-shrink:0; width:22px; height:22px; border-radius:4px; border:1px solid var(--bp-grid-major); background:transparent; color:var(--danger); cursor:pointer; font-size:13px; line-height:1; }
+  .row-remove:hover{ background:rgba(232,145,122,.15); }
+
+  .uc-checks{ display:flex; flex-wrap:wrap; gap:5px; width:100%; margin-top:4px; }
+  .uc-check{ display:flex; align-items:center; gap:4px; background:var(--bp-panel); border:1px solid var(--bp-grid-major); border-radius:4px; padding:3px 7px; font-size:11.5px; color:var(--ink-dim); }
+  .uc-check input{ accent-color: var(--amber); }
+  .actor-row{ flex-direction:column; align-items:stretch; }
+  .actor-row .actor-top{ display:flex; gap:6px; align-items:center; }
+  .actor-row .actor-top input{ flex:1; }
+
+  .empty-hint{ font-size:12px; color:var(--ink-dim); font-style:italic; padding:6px 2px; }
+
+  .btn{ font-family:var(--font-ui); font-size:13px; font-weight:600; cursor:pointer; border-radius:6px; padding:10px 14px; border:1px solid var(--bp-grid-major); background:transparent; color:var(--ink); transition:.15s; }
+  .btn:hover{ border-color:var(--amber); }
+  .btn.primary{ background:var(--amber); color:#1A2A3D; border-color:var(--amber); flex:1; }
+  .btn.primary:hover{ filter:brightness(1.08); }
+  .btn.ghost{ color:var(--ink-dim); }
+  .btn-row{ display:flex; gap:8px; margin-top:auto; padding-top:6px; }
+
+  #err-box-flow, #err-box-usecase{ display:none; }
+
+  .canvas-wrap{ flex:1; display:flex; flex-direction:column; min-width:0; }
+  .canvas-toolbar{ display:flex; align-items:center; gap:8px; padding:10px 16px; border-bottom:1px solid var(--bp-grid-major); background:var(--bp-bg-deep); flex-shrink:0; }
+  .canvas-toolbar .spacer{ flex:1; }
+  .zoom-label{ font-family:var(--font-mono); font-size:12px; color:var(--ink-dim); min-width:44px; text-align:center; }
+
+  .canvas-scroll{
+    flex:1; overflow:auto; position:relative; background-color:var(--bp-bg);
+    background-image:
+      linear-gradient(var(--bp-grid) 1px, transparent 1px), linear-gradient(90deg, var(--bp-grid) 1px, transparent 1px),
+      linear-gradient(var(--bp-grid-major) 1px, transparent 1px), linear-gradient(90deg, var(--bp-grid-major) 1px, transparent 1px);
+    background-size:20px 20px, 20px 20px, 100px 100px, 100px 100px;
+  }
+  .corner-tick{ position:absolute; width:18px; height:18px; border-color:var(--ink-dim); opacity:.5; pointer-events:none; }
+  .corner-tick.tl{ top:10px; left:10px; border-top:2px solid; border-left:2px solid; }
+  .corner-tick.tr{ top:10px; right:10px; border-top:2px solid; border-right:2px solid; }
+  .corner-tick.bl{ bottom:10px; left:10px; border-bottom:2px solid; border-left:2px solid; }
+  .corner-tick.br{ bottom:10px; right:10px; border-bottom:2px solid; border-right:2px solid; }
+  svg#diagram-svg{ display:block; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-mark"></div>
+      <div>
+        <div class="brand-name">Workflow Diagrammer</div>
+        <div class="brand-sub">build it &rarr; see the diagram</div>
+      </div>
+    </div>
+    <div class="mode-toggle">
+      <button id="mode-flow" class="active">Flowchart</button>
+      <button id="mode-usecase">Use Case</button>
+    </div>
+  </div>
+
+  <div class="workbench">
+    <aside class="rail" id="rail-flow">
+      <div>
+        <div class="section-head"><span>Steps</span><button class="btn-mini" id="add-step">+ Add step</button></div>
+        <div id="steps-list"></div>
+      </div>
+      <div>
+        <div class="section-head"><span>Connections</span><button class="btn-mini" id="add-connection">+ Add connection</button></div>
+        <div id="connections-list"></div>
+      </div>
+      <div id="err-box-flow"></div>
+      <div class="btn-row">
+        <button class="btn primary" id="btn-generate-flow">Generate</button>
+        <button class="btn ghost" id="btn-example-flow">Load example</button>
+      </div>
+    </aside>
+
+    <aside class="rail" id="rail-usecase" style="display:none">
+      <div>
+        <div class="section-head"><span>System</span></div>
+        <div class="row"><input type="text" id="system-name" placeholder="System name" style="flex:1"></div>
+      </div>
+      <div>
+        <div class="section-head"><span>Use cases</span><button class="btn-mini" id="add-uc">+ Add use case</button></div>
+        <div id="uc-list"></div>
+      </div>
+      <div>
+        <div class="section-head"><span>Actors</span><button class="btn-mini" id="add-actor">+ Add actor</button></div>
+        <div id="actors-list"></div>
+      </div>
+      <div id="err-box-usecase"></div>
+      <div class="btn-row">
+        <button class="btn primary" id="btn-generate-usecase">Generate</button>
+        <button class="btn ghost" id="btn-example-usecase">Load example</button>
+      </div>
+    </aside>
+
+    <main class="canvas-wrap">
+      <div class="canvas-toolbar">
+        <button class="btn ghost" id="zoom-out">&minus;</button>
+        <div class="zoom-label" id="zoom-label">100%</div>
+        <button class="btn ghost" id="zoom-in">+</button>
+        <div class="spacer"></div>
+        <button class="btn" id="btn-svg">Download SVG</button>
+        <button class="btn" id="btn-png">Download PNG</button>
+      </div>
+      <div class="canvas-scroll" id="canvas-scroll">
+        <div class="corner-tick tl"></div><div class="corner-tick tr"></div>
+        <div class="corner-tick bl"></div><div class="corner-tick br"></div>
+        <svg id="diagram-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script>
+(function(){
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.getElementById('diagram-svg');
+  let mode = 'flow';
+  let zoom = 1;
+  let idCounter = 1;
+  const newId = (p) => p + (idCounter++);
+
+  let steps = [];
+  let connections = [];
+  let system = 'System';
+  let useCases = [];
+  let actors = [];
+
+  function loadFlowExample(){
+    steps = []; connections = [];
+    const s = (type,label) => { const st={id:newId('s'), type, label}; steps.push(st); return st; };
+    const c = (from,to,label) => connections.push({id:newId('c'), fromId:from.id, toId:to.id, label:label||''});
+    const start = s('Start','Start');
+    const visit = s('Process','Visit landing page');
+    const acct = s('Decision','Account exists?');
+    const login = s('Process','Log in');
+    const create = s('Process','Create account');
+    const verify = s('Process','Verify email');
+    const dash = s('Process','Dashboard');
+    const pay = s('Decision','Payment valid?');
+    const provision = s('Process','Provision app');
+    const billErr = s('Process','Show billing error');
+    const end = s('End','End');
+    c(start,visit); c(visit,acct);
+    c(acct,login,'Yes'); c(acct,create,'No');
+    c(create,verify); c(verify,login);
+    c(login,dash); c(dash,pay);
+    c(pay,provision,'Yes'); c(pay,billErr,'No');
+    c(billErr,dash); c(provision,end);
+    renderSteps(); renderConnections();
+  }
+
+  function loadUseCaseExample(){
+    system = 'App Onboarding Platform';
+    useCases = ['Browse Pricing','Create Account','View Docs','Verify Email','Complete Profile','Approve Account','Manage Plans','View Analytics'].map(l=>({id:newId('u'), label:l}));
+    const ucIdByLabel = Object.fromEntries(useCases.map(u=>[u.label,u.id]));
+    actors = [
+      { id:newId('a'), name:'Visitor', ucIds:new Set([ucIdByLabel['Browse Pricing'], ucIdByLabel['Create Account'], ucIdByLabel['View Docs']]) },
+      { id:newId('a'), name:'New User', ucIds:new Set([ucIdByLabel['Create Account'], ucIdByLabel['Verify Email'], ucIdByLabel['Complete Profile']]) },
+      { id:newId('a'), name:'Admin', ucIds:new Set([ucIdByLabel['Approve Account'], ucIdByLabel['Manage Plans'], ucIdByLabel['View Analytics']]) },
+    ];
+    document.getElementById('system-name').value = system;
+    renderUcList(); renderActors();
+  }
+
+  function setMode(next){
+    mode = next;
+    document.getElementById('mode-flow').classList.toggle('active', mode==='flow');
+    document.getElementById('mode-usecase').classList.toggle('active', mode==='usecase');
+    document.getElementById('rail-flow').style.display = mode==='flow' ? 'flex' : 'none';
+    document.getElementById('rail-usecase').style.display = mode==='usecase' ? 'flex' : 'none';
+    generate();
+  }
+  document.getElementById('mode-flow').onclick = ()=> setMode('flow');
+  document.getElementById('mode-usecase').onclick = ()=> setMode('usecase');
+  document.getElementById('btn-example-flow').onclick = ()=> { loadFlowExample(); generate(); };
+  document.getElementById('btn-example-usecase').onclick = ()=> { loadUseCaseExample(); generate(); };
+  document.getElementById('btn-generate-flow').onclick = generate;
+  document.getElementById('btn-generate-usecase').onclick = generate;
+
+  function showError(msg){
+    const boxId = mode==='flow' ? 'err-box-flow' : 'err-box-usecase';
+    const box = document.getElementById(boxId);
+    box.style.display = msg ? 'block' : 'none';
+    box.textContent = msg || '';
+    if(msg){
+      box.style.background = 'rgba(232,145,122,.12)'; box.style.border = '1px solid #E8917A';
+      box.style.color = '#E8917A'; box.style.borderRadius='6px'; box.style.padding = '9px 12px'; box.style.fontSize = '12.5px';
+    }
+  }
+
+  const stepsListEl = document.getElementById('steps-list');
+  const connsListEl = document.getElementById('connections-list');
+
+  function renderSteps(){
+    stepsListEl.innerHTML = '';
+    if(!steps.length){ stepsListEl.innerHTML = '<div class="empty-hint">No steps yet. Add one to begin.</div>'; }
+    steps.forEach(st=>{
+      const row = document.createElement('div'); row.className='row'; row.dataset.id = st.id;
+      row.innerHTML = `
+        <select class="step-type">
+          ${['Start','Process','Decision','End'].map(t=>`<option value="${t}" ${t===st.type?'selected':''}>${t}</option>`).join('')}
+        </select>
+        <input type="text" class="step-label" value="${escapeAttr(st.label)}" placeholder="Step label">
+        <button class="row-remove" title="Remove">&times;</button>`;
+      row.querySelector('.step-type').onchange = (e)=>{ st.type = e.target.value; };
+      row.querySelector('.step-label').oninput = (e)=>{ st.label = e.target.value; refreshConnectionOptionLabels(); };
+      row.querySelector('.row-remove').onclick = ()=>{
+        steps = steps.filter(s=>s.id!==st.id);
+        connections = connections.filter(c=>c.fromId!==st.id && c.toId!==st.id);
+        renderSteps(); renderConnections();
+      };
+      stepsListEl.appendChild(row);
+    });
+  }
+
+  function renderConnections(){
+    connsListEl.innerHTML = '';
+    if(!connections.length){ connsListEl.innerHTML = '<div class="empty-hint">No connections yet.</div>'; }
+    connections.forEach(cn=>{
+      const row = document.createElement('div'); row.className='row'; row.dataset.id = cn.id;
+      const opts = steps.map(s=>`<option value="${s.id}">${escapeHtml(s.label||'(unnamed)')}</option>`).join('');
+      row.innerHTML = `
+        <select class="conn-from">${opts}</select>
+        <span class="conn-arrow">&rarr;</span>
+        <select class="conn-to">${opts}</select>
+        <input type="text" class="conn-label" placeholder="branch label (optional)" value="${escapeAttr(cn.label)}">
+        <button class="row-remove" title="Remove">&times;</button>`;
+      row.querySelector('.conn-from').value = cn.fromId;
+      row.querySelector('.conn-to').value = cn.toId;
+      row.querySelector('.conn-from').onchange = (e)=>{ cn.fromId = e.target.value; };
+      row.querySelector('.conn-to').onchange = (e)=>{ cn.toId = e.target.value; };
+      row.querySelector('.conn-label').oninput = (e)=>{ cn.label = e.target.value; };
+      row.querySelector('.row-remove').onclick = ()=>{ connections = connections.filter(c=>c.id!==cn.id); renderConnections(); };
+      connsListEl.appendChild(row);
+    });
+  }
+
+  function refreshConnectionOptionLabels(){
+    connsListEl.querySelectorAll('.row').forEach(row=>{
+      const cn = connections.find(c=>c.id===row.dataset.id);
+      if(!cn) return;
+      ['conn-from','conn-to'].forEach(cls=>{
+        const sel = row.querySelector('.'+cls);
+        Array.from(sel.options).forEach(opt=>{
+          const st = steps.find(s=>s.id===opt.value);
+          if(st) opt.textContent = st.label || '(unnamed)';
+        });
+      });
+    });
+  }
+
+  document.getElementById('add-step').onclick = ()=>{
+    steps.push({ id:newId('s'), type: steps.length ? 'Process' : 'Start', label:'' });
+    renderSteps(); renderConnections();
+  };
+  document.getElementById('add-connection').onclick = ()=>{
+    if(steps.length < 2){ showError('Add at least two steps first.'); return; }
+    connections.push({ id:newId('c'), fromId:steps[0].id, toId:steps[1].id, label:'' });
+    renderConnections();
+  };
+
+  const ucListEl = document.getElementById('uc-list');
+  const actorsListEl = document.getElementById('actors-list');
+  document.getElementById('system-name').oninput = (e)=>{ system = e.target.value; };
+
+  function renderUcList(){
+    ucListEl.innerHTML = '';
+    if(!useCases.length){ ucListEl.innerHTML = '<div class="empty-hint">No use cases yet.</div>'; }
+    useCases.forEach(uc=>{
+      const row = document.createElement('div'); row.className='row'; row.dataset.id = uc.id;
+      row.innerHTML = `<input type="text" class="uc-label" style="flex:1" value="${escapeAttr(uc.label)}" placeholder="Use case name">
+        <button class="row-remove" title="Remove">&times;</button>`;
+      row.querySelector('.uc-label').oninput = (e)=>{ uc.label = e.target.value; refreshActorCheckLabels(); };
+      row.querySelector('.row-remove').onclick = ()=>{
+        useCases = useCases.filter(u=>u.id!==uc.id);
+        actors.forEach(a=>a.ucIds.delete(uc.id));
+        renderUcList(); renderActors();
+      };
+      ucListEl.appendChild(row);
+    });
+  }
+
+  function renderActors(){
+    actorsListEl.innerHTML = '';
+    if(!actors.length){ actorsListEl.innerHTML = '<div class="empty-hint">No actors yet.</div>'; }
+    actors.forEach(a=>{
+      const row = document.createElement('div'); row.className='row actor-row'; row.dataset.id = a.id;
+      const checks = useCases.map(uc=>`
+        <label class="uc-check" data-uc="${uc.id}">
+          <input type="checkbox" ${a.ucIds.has(uc.id)?'checked':''}>
+          <span class="uc-check-label">${escapeHtml(uc.label||'(unnamed)')}</span>
+        </label>`).join('');
+      row.innerHTML = `
+        <div class="actor-top">
+          <input type="text" class="actor-name" value="${escapeAttr(a.name)}" placeholder="Actor name">
+          <button class="row-remove" title="Remove">&times;</button>
+        </div>
+        <div class="uc-checks">${checks || '<span class="empty-hint">Add use cases above first.</span>'}</div>`;
+      row.querySelector('.actor-name').oninput = (e)=>{ a.name = e.target.value; };
+      row.querySelector('.row-remove').onclick = ()=>{ actors = actors.filter(x=>x.id!==a.id); renderActors(); };
+      row.querySelectorAll('.uc-check').forEach(chk=>{
+        const ucId = chk.dataset.uc;
+        chk.querySelector('input').onchange = (e)=>{ e.target.checked ? a.ucIds.add(ucId) : a.ucIds.delete(ucId); };
+      });
+      actorsListEl.appendChild(row);
+    });
+  }
+
+  function refreshActorCheckLabels(){
+    actorsListEl.querySelectorAll('.uc-check').forEach(chk=>{
+      const uc = useCases.find(u=>u.id===chk.dataset.uc);
+      if(uc) chk.querySelector('.uc-check-label').textContent = uc.label || '(unnamed)';
+    });
+  }
+
+  document.getElementById('add-uc').onclick = ()=>{
+    useCases.push({ id:newId('u'), label:'' });
+    renderUcList(); renderActors();
+  };
+  document.getElementById('add-actor').onclick = ()=>{
+    actors.push({ id:newId('a'), name:'', ucIds:new Set() });
+    renderActors();
+  };
+
+  function escapeHtml(s){ return (s||'').replace(/[&<>]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+  function escapeAttr(s){ return (s||'').replace(/"/g,'&quot;'); }
+
+  function el(tag, attrs){ const e = document.createElementNS(NS, tag); for(const k in attrs) e.setAttribute(k, attrs[k]); return e; }
+  function clearSvg(){ while(svg.firstChild) svg.removeChild(svg.firstChild); }
+
+  function wrapText(text, maxCharsPerLine){
+    const words = (text || '(unnamed)').split(/\s+/);
+    const lines = []; let cur = '';
+    words.forEach(w=>{
+      const test = cur ? cur + ' ' + w : w;
+      if(test.length > maxCharsPerLine && cur){ lines.push(cur); cur = w; } else cur = test;
+    });
+    if(cur) lines.push(cur);
+    return lines;
+  }
+
+  function addMultilineText(parent, cx, cy, lines, opts){
+    opts = opts || {};
+    const lh = opts.lineHeight || 15;
+    const startY = cy - ((lines.length-1)*lh)/2;
+    lines.forEach((line,i)=>{
+      const t = el('text', { x:cx, y:startY + i*lh, 'text-anchor':'middle', 'dominant-baseline':'middle',
+        fill: opts.fill || '#F2F6FC', 'font-family':"IBM Plex Sans, sans-serif", 'font-size': opts.fontSize || 12.5, 'font-weight': opts.fontWeight || 500 });
+      t.textContent = line;
+      parent.appendChild(t);
+    });
+  }
+
+  function ensureArrowMarker(){
+    const defs = el('defs', {});
+    const marker = el('marker', { id:'arrowhead', viewBox:'0 0 10 10', refX:'9', refY:'5', markerWidth:'7', markerHeight:'7', orient:'auto-start-reverse' });
+    marker.appendChild(el('path', { d:'M0,0 L10,5 L0,10 z', fill:'#DCE6F2' }));
+    defs.appendChild(marker);
+    svg.appendChild(defs);
+  }
+
+  function nodeWidthFor(label, type){
+    const base = Math.max(140, Math.min(260, (label||'').length * 7 + 56));
+    return type === 'Decision' ? base + 24 : base;
+  }
+  function nodeHeightFor(type){
+    return type === 'Decision' ? 96 : (type==='Start'||type==='End') ? 50 : 58;
+  }
+
+  function detectBackEdges(nodeIds, edges){
+    const adj = new Map(nodeIds.map(id=>[id, []]));
+    edges.forEach((e)=>{ if(adj.has(e.fromId)) adj.get(e.fromId).push({e}); });
+    const color = new Map(nodeIds.map(id=>[id,'white']));
+    const back = new Set();
+    function dfs(u){
+      color.set(u,'gray');
+      (adj.get(u)||[]).forEach(({e})=>{
+        const v = e.toId;
+        if(color.get(v) === 'gray') back.add(e);
+        else if(color.get(v) === 'white') dfs(v);
+      });
+      color.set(u,'black');
+    }
+    nodeIds.forEach(id=>{ if(color.get(id)==='white') dfs(id); });
+    return back;
+  }
+
+  function layoutFlow(nodesArr, edges){
+    if(!nodesArr.length) throw new Error('Add at least one step.');
+    const nodeIds = nodesArr.map(n=>n.id);
+    const nodeById = new Map(nodesArr.map(n=>[n.id,n]));
+    const validEdges = edges.filter(e=> nodeById.has(e.fromId) && nodeById.has(e.toId) && e.fromId !== e.toId);
+
+    const backEdges = detectBackEdges(nodeIds, validEdges);
+    const forwardEdges = validEdges.filter(e=>!backEdges.has(e));
+    const backEdgesList = validEdges.filter(e=>backEdges.has(e));
+
+    const indegree = new Map(nodeIds.map(n=>[n,0]));
+    forwardEdges.forEach(e=> indegree.set(e.toId, indegree.get(e.toId)+1));
+    const layer = new Map(nodeIds.map(n=>[n,0]));
+    const indegreeCopy = new Map(indegree);
+    const queue = nodeIds.filter(n=> indegree.get(n)===0);
+    if(!queue.length) queue.push(nodeIds[0]);
+    let idx = 0;
+    while(idx < queue.length){
+      const n = queue[idx++];
+      forwardEdges.filter(e=>e.fromId===n).forEach(e=>{
+        layer.set(e.toId, Math.max(layer.get(e.toId), layer.get(n)+1));
+        indegreeCopy.set(e.toId, indegreeCopy.get(e.toId)-1);
+        if(indegreeCopy.get(e.toId) <= 0 && !queue.includes(e.toId)) queue.push(e.toId);
+      });
+    }
+    nodeIds.forEach(n=>{ if(!queue.includes(n)) queue.push(n); });
+
+    const layers = [];
+    nodeIds.forEach(n=>{ const l = layer.get(n); layers[l] = layers[l] || []; layers[l].push(n); });
+
+    const GAP_X = 55, GAP_Y = 80, PAD = 60;
+    const widths = new Map(nodeIds.map(id=>[id, nodeWidthFor(nodeById.get(id).label, nodeById.get(id).type)]));
+    const heights = new Map(nodeIds.map(id=>[id, nodeHeightFor(nodeById.get(id).type)]));
+
+    let maxRowWidth = 0;
+    layers.forEach(row=>{ if(!row) return;
+      const w = row.reduce((sum,id)=> sum + widths.get(id) + GAP_X, -GAP_X);
+      maxRowWidth = Math.max(maxRowWidth, w);
+    });
+    const baseWidth = maxRowWidth + PAD*2;
+
+    const positions = new Map();
+    let y = PAD;
+    layers.forEach(row=>{
+      if(!row) return;
+      const rowH = Math.max(...row.map(id=>heights.get(id)));
+      const rowWidth = row.reduce((sum,id)=> sum + widths.get(id) + GAP_X, -GAP_X);
+      let x = (baseWidth - rowWidth)/2;
+      row.forEach(id=>{
+        const w = widths.get(id), h = heights.get(id);
+        positions.set(id, { x: x + w/2, y: y + rowH/2, w, h });
+        x += w + GAP_X;
+      });
+      y += rowH + GAP_Y;
+    });
+
+    const laneGap = 22;
+    const laneStartX = baseWidth + 30;
+    const extraWidth = backEdgesList.length ? backEdgesList.length * laneGap + 50 : 0;
+
+    return {
+      positions, forwardEdges, backEdges: backEdgesList,
+      svgWidth: baseWidth + extraWidth, svgHeight: y - GAP_Y + PAD,
+      laneStartX, laneGap
+    };
+  }
+
+  function renderFlow(nodesArr, layout){
+    const { positions, forwardEdges, backEdges, svgWidth, svgHeight, laneStartX, laneGap } = layout;
+    svg.setAttribute('viewBox', `0 0 ${svgWidth} ${svgHeight}`);
+    svg.setAttribute('width', svgWidth); svg.setAttribute('height', svgHeight);
+    ensureArrowMarker();
+
+    const edgeLayer = el('g', {}); const nodeLayer = el('g', {});
+    svg.appendChild(edgeLayer); svg.appendChild(nodeLayer);
+
+    function drawLabel(lx, ly, text){
+      const w = Math.max(34, text.length*7+14);
+      edgeLayer.appendChild(el('rect', { x:lx-w/2, y:ly-11, width:w, height:20, rx:4, fill:'#16324F', stroke:'#F5B942', 'stroke-width':1 }));
+      const t = el('text', { x:lx, y:ly+4, 'text-anchor':'middle', fill:'#F5B942', 'font-family':'IBM Plex Mono, monospace', 'font-size':11, 'font-weight':600 });
+      t.textContent = text; edgeLayer.appendChild(t);
+    }
+
+    forwardEdges.forEach(e=>{
+      const p1 = positions.get(e.fromId), p2 = positions.get(e.toId);
+      if(!p1 || !p2) return;
+      const sx = p1.x, sy = p1.y + p1.h/2;
+      const tx = p2.x, ty = p2.y - p2.h/2 - 6;
+      const midY = sy + (ty - sy)/2;
+      const d = `M ${sx} ${sy} L ${sx} ${midY} L ${tx} ${midY} L ${tx} ${ty}`;
+      edgeLayer.appendChild(el('path', { d, fill:'none', stroke:'#DCE6F2', 'stroke-width':1.75, 'marker-end':'url(#arrowhead)', opacity:0.85 }));
+      if(e.label) drawLabel((sx+tx)/2, midY, e.label);
+    });
+
+    backEdges.forEach((e,i)=>{
+      const p1 = positions.get(e.fromId), p2 = positions.get(e.toId);
+      if(!p1 || !p2) return;
+      const laneX = laneStartX + i*laneGap;
+      const sx = p1.x + p1.w/2, sy = p1.y;
+      const tx = p2.x + p2.w/2, ty = p2.y;
+      const d = `M ${sx} ${sy} L ${laneX} ${sy} L ${laneX} ${ty} L ${tx} ${ty}`;
+      edgeLayer.appendChild(el('path', { d, fill:'none', stroke:'#DCE6F2', 'stroke-width':1.75, 'stroke-dasharray':'5,3', 'marker-end':'url(#arrowhead)', opacity:0.8 }));
+      if(e.label) drawLabel(laneX + 24, (sy+ty)/2, e.label);
+    });
+
+    nodesArr.forEach(node=>{
+      const p = positions.get(node.id);
+      if(!p) return;
+      const g = el('g', {});
+      if(node.type === 'Start' || node.type === 'End'){
+        g.appendChild(el('rect', { x:p.x-p.w/2, y:p.y-p.h/2, width:p.w, height:p.h, rx:p.h/2, fill:'#102741', stroke:'#DCE6F2', 'stroke-width':1.75 }));
+        addMultilineText(g, p.x, p.y, wrapText(node.label, Math.floor((p.w-24)/7)), { fontWeight:600, fill:'#DCE6F2' });
+      } else if(node.type === 'Decision'){
+        const w2=p.w/2, h2=p.h/2;
+        const points = `${p.x},${p.y-h2} ${p.x+w2},${p.y} ${p.x},${p.y+h2} ${p.x-w2},${p.y}`;
+        g.appendChild(el('polygon', { points, fill:'#1B3E63', stroke:'#F5B942', 'stroke-width':1.75 }));
+        addMultilineText(g, p.x, p.y, wrapText(node.label, Math.floor(p.w/12)), { fill:'#F5B942', fontWeight:600, fontSize:11.5 });
+      } else {
+        g.appendChild(el('rect', { x:p.x-p.w/2, y:p.y-p.h/2, width:p.w, height:p.h, rx:6, fill:'#123356', stroke:'#DCE6F2', 'stroke-width':1.5 }));
+        addMultilineText(g, p.x, p.y, wrapText(node.label, Math.floor((p.w-24)/7)), {});
+      }
+      nodeLayer.appendChild(g);
+    });
+  }
+
+  function ellipseEdgePoint(cx, cy, rx, ry, px, py){
+    const dx = px - cx, dy = py - cy;
+    const denom = Math.sqrt((dx*dx)/(rx*rx) + (dy*dy)/(ry*ry)) || 1;
+    return { x: cx + dx/denom, y: cy + dy/denom };
+  }
+
+  function layoutUseCase(data){
+    const UC_RX = 105, UC_RY = 34, UC_GAP = 30;
+    const ACTOR_H = 104, PAD = 70, SIDE_GAP = 150;
+
+    const ucCount = data.useCases.length;
+    const boundaryW = 300;
+    const boundaryH = Math.max(ucCount * (UC_RY*2 + UC_GAP) + UC_GAP + 40, 160);
+
+    const leftActors = data.actors.filter((_,i)=> i%2===0);
+    const rightActors = data.actors.filter((_,i)=> i%2===1);
+    const maxSide = Math.max(leftActors.length, rightActors.length, 1);
+
+    const svgWidth = boundaryW + SIDE_GAP*2 + PAD*2;
+    const svgHeight = Math.max(boundaryH + 100, maxSide * ACTOR_H + 60);
+
+    const boundaryX = (svgWidth - boundaryW)/2;
+    const boundaryY = (svgHeight - boundaryH)/2 + 15;
+
+    const ucPositions = new Map();
+    let ucY = boundaryY + 40 + UC_RY;
+    data.useCases.forEach(uc=>{
+      ucPositions.set(uc.id, { cx: boundaryX + boundaryW/2, cy: ucY, rx:UC_RX, ry:UC_RY, label: uc.label });
+      ucY += UC_RY*2 + UC_GAP;
+    });
+
+    function placeSide(list, xBase){
+      const totalH = list.length * ACTOR_H;
+      let ay = (svgHeight - totalH)/2 + ACTOR_H/2;
+      const map = new Map();
+      list.forEach(a=>{ map.set(a.id, { cx:xBase, cy:ay }); ay += ACTOR_H; });
+      return map;
+    }
+    const leftPos = placeSide(leftActors, PAD + 40);
+    const rightPos = placeSide(rightActors, svgWidth - PAD - 40);
+
+    const actorPositions = new Map();
+    leftPos.forEach((v,k)=> actorPositions.set(k, {...v, side:'left'}));
+    rightPos.forEach((v,k)=> actorPositions.set(k, {...v, side:'right'}));
+
+    return { svgWidth, svgHeight, boundaryX, boundaryY, boundaryW, boundaryH, ucPositions, actorPositions };
+  }
+
+  function drawActor(g, cx, cy, label){
+    const stroke = '#DCE6F2';
+    g.appendChild(el('circle', { cx, cy:cy-32, r:10, fill:'none', stroke, 'stroke-width':1.75 }));
+    g.appendChild(el('line', { x1:cx, y1:cy-22, x2:cx, y2:cy+8, stroke, 'stroke-width':1.75 }));
+    g.appendChild(el('line', { x1:cx-16, y1:cy-10, x2:cx+16, y2:cy-10, stroke, 'stroke-width':1.75 }));
+    g.appendChild(el('line', { x1:cx, y1:cy+8, x2:cx-14, y2:cy+30, stroke, 'stroke-width':1.75 }));
+    g.appendChild(el('line', { x1:cx, y1:cy+8, x2:cx+14, y2:cy+30, stroke, 'stroke-width':1.75 }));
+    addMultilineText(g, cx, cy+48, wrapText(label, 14), { fontSize:11.5, fontWeight:600 });
+  }
+
+  function renderUseCase(data, layout){
+    svg.setAttribute('viewBox', `0 0 ${layout.svgWidth} ${layout.svgHeight}`);
+    svg.setAttribute('width', layout.svgWidth); svg.setAttribute('height', layout.svgHeight);
+    ensureArrowMarker();
+
+    const linkLayer = el('g', {}); const boundaryLayer = el('g', {}); const nodeLayer = el('g', {});
+    svg.appendChild(linkLayer); svg.appendChild(boundaryLayer); svg.appendChild(nodeLayer);
+
+    boundaryLayer.appendChild(el('rect', { x:layout.boundaryX, y:layout.boundaryY, width:layout.boundaryW, height:layout.boundaryH, rx:8, fill:'rgba(36,80,122,0.25)', stroke:'#DCE6F2', 'stroke-width':1.5, 'stroke-dasharray':'6,4' }));
+    const title = el('text', { x:layout.boundaryX + layout.boundaryW/2, y:layout.boundaryY+22, 'text-anchor':'middle', fill:'#F5B942', 'font-family':'IBM Plex Mono, monospace', 'font-size':12.5, 'font-weight':600 });
+    title.textContent = data.system; boundaryLayer.appendChild(title);
+
+    data.links.forEach(link=>{
+      const a = layout.actorPositions.get(link.actorId);
+      const u = layout.ucPositions.get(link.ucId);
+      if(!a || !u) return;
+      const actorAnchorX = a.side === 'left' ? a.cx + 22 : a.cx - 22;
+      const edge = ellipseEdgePoint(u.cx, u.cy, u.rx, u.ry, actorAnchorX, a.cy);
+      linkLayer.appendChild(el('line', { x1:actorAnchorX, y1:a.cy, x2:edge.x, y2:edge.y, stroke:'#DCE6F2', 'stroke-width':1.25, opacity:0.75 }));
+    });
+
+    layout.ucPositions.forEach((p)=>{
+      const g = el('g', {});
+      g.appendChild(el('ellipse', { cx:p.cx, cy:p.cy, rx:p.rx, ry:p.ry, fill:'#123356', stroke:'#DCE6F2', 'stroke-width':1.5 }));
+      addMultilineText(g, p.cx, p.cy, wrapText(p.label, 18), {});
+      nodeLayer.appendChild(g);
+    });
+
+    data.actors.forEach(a=>{
+      const p = layout.actorPositions.get(a.id);
+      if(!p) return;
+      const g = el('g', {}); drawActor(g, p.cx, p.cy, a.name); nodeLayer.appendChild(g);
+    });
+  }
+
+  function generate(){
+    showError(null); clearSvg(); zoom = 1; applyZoom();
+    try{
+      if(mode === 'flow'){
+        if(!steps.length) throw new Error('Add at least one step, or click "Load example".');
+        const layout = layoutFlow(steps, connections);
+        renderFlow(steps, layout);
+      } else {
+        if(!actors.length) throw new Error('Add at least one actor, or click "Load example".');
+        const links = [];
+        actors.forEach(a=> a.ucIds.forEach(ucId=> links.push({ actorId:a.id, ucId })));
+        const data = { system: system || 'System', useCases, actors, links };
+        const layout = layoutUseCase(data);
+        renderUseCase(data, layout);
+      }
+    } catch(e){ showError(e.message); }
+  }
+
+  function applyZoom(){
+    svg.style.transform = `scale(${zoom})`; svg.style.transformOrigin = 'top left';
+    document.getElementById('zoom-label').textContent = Math.round(zoom*100) + '%';
+  }
+  document.getElementById('zoom-in').onclick = ()=>{ zoom = Math.min(2, zoom+0.1); applyZoom(); };
+  document.getElementById('zoom-out').onclick = ()=>{ zoom = Math.max(0.4, zoom-0.1); applyZoom(); };
+
+  function serializeSvg(){
+    const clone = svg.cloneNode(true);
+    clone.setAttribute('xmlns', NS);
+    let str = new XMLSerializer().serializeToString(clone);
+    const bgRect = `<rect x="0" y="0" width="100%" height="100%" fill="#16324F"/>`;
+    str = str.replace(/(<svg[^>]*>)/, `$1${bgRect}`);
+    return str;
+  }
+  document.getElementById('btn-svg').onclick = ()=>{
+    const blob = new Blob([serializeSvg()], { type:'image/svg+xml' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = 'workflow-' + mode + '.svg'; a.click();
+    URL.revokeObjectURL(url);
+  };
+  document.getElementById('btn-png').onclick = ()=>{
+    const str = serializeSvg();
+    const w = parseInt(svg.getAttribute('width'),10) || 800;
+    const h = parseInt(svg.getAttribute('height'),10) || 600;
+    const scale = 2;
+    const img = new Image();
+    const blob = new Blob([str], { type:'image/svg+xml' });
+    const url = URL.createObjectURL(blob);
+    img.onload = ()=>{
+      const canvas = document.createElement('canvas');
+      canvas.width = w*scale; canvas.height = h*scale;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, w*scale, h*scale);
+      URL.revokeObjectURL(url);
+      canvas.toBlob(pngBlob=>{
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(pngBlob); a.download = 'workflow-' + mode + '.png'; a.click();
+      });
+    };
+    img.src = url;
+  };
+
+  loadFlowExample();
+  generate();
+})();
+</script>
+</body>
+</html>
